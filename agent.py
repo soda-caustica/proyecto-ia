@@ -133,6 +133,11 @@ class A2CAgent:
         dlogits += self.entropy_coef * probs * (logp + entropy[:, None]) / T
         dvalues = (2 * self.value_coef * (f["values"] - returns) / T).reshape(-1, 1)
 
+        self._apply_gradients(f, dlogits, dvalues)
+        return float(np.mean(returns)), float(np.mean(entropy))
+
+    # ---------- shared optimizer ----------
+    def _apply_gradients(self, f, dlogits, dvalues):
         p = self.params
         dh = dlogits @ p["Wp"] + dvalues @ p["Wv"]
         dz1 = dh * (f["z1"] > 0)
@@ -159,7 +164,19 @@ class A2CAgent:
             vhat = self.v[k] / (1 - b2 ** self.t)
             p[k] -= self.lr * mhat / (np.sqrt(vhat) + eps)
 
-        return float(np.mean(returns)), float(np.mean(entropy))
+    def imitate(self, states, actions, returns=None, masks=None):
+        """One supervised (behavior-cloning) update toward expert actions."""
+        B = len(actions)
+        f = self._forward(states, masks)
+        probs = f["probs"]
+        onehot = np.eye(self.n_actions, dtype=np.float32)[actions]
+        dlogits = (probs - onehot) / B
+        if returns is None:
+            dvalues = np.zeros((B, 1), dtype=np.float32)
+        else:
+            dvalues = (2 * self.value_coef * (f["values"] - returns) / B).reshape(-1, 1)
+        self._apply_gradients(f, dlogits, dvalues)
+        return float(np.mean(-np.log(probs[np.arange(B), actions] + 1e-8)))
 
     # ---------- persistence ----------
     def save(self, path):

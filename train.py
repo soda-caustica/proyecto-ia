@@ -69,6 +69,8 @@ def main():
                     help="if >0, switch opponent at this episode")
     ap.add_argument("--curriculum-opponent", choices=["simple", "random"],
                     default="simple")
+    ap.add_argument("--init-model", default="",
+                    help="start from an existing checkpoint (e.g. behavior cloning)")
     ap.add_argument("--out", default="agent.npz")
     ap.add_argument("--log-every", type=int, default=50)
     ap.add_argument("--render-every", type=int, default=0)
@@ -81,6 +83,11 @@ def main():
         feature_id=0 if args.features == "raw" else 1,
         entropy_coef=args.entropy_coef, seed=args.seed,
     )
+    if args.init_model:
+        init = A2CAgent.load(args.init_model)
+        for k in agent.params:
+            agent.params[k] = init.params[k].copy()
+        print(f"Initialized weights from {args.init_model}")
 
     history = []
     anneal_start = 1
